@@ -1,61 +1,61 @@
 # FUSE — Framework for Unified Storage in Embedded
 
-## 1. Описание
+## 1. Overview
 
-В прошивке часто нужно хранить настройки, вести журнал ошибок или записывать показания датчиков в чёрный ящик. У каждой задачи свои правила. Настройки должны сохраниться после перезапуска, а в чёрном ящике даже при заполненной памяти должно оставаться место для свежих данных.
+Firmware often needs to save device settings, log errors, or record sensor readings in a black box. Each task has different storage requirements. Settings must survive a restart, while a black box needs to keep recording new readings even when the storage is full.
 
-**FUSE** — фреймворк на C для микроконтроллеров. Вы выбираете нужные модули и описываете свои данные. FUSE организует хранение, проверяет записи, по возможности восстанавливает их после сбоя и сообщает приложению об ошибках.
+**FUSE** is a C framework for microcontrollers. You choose the modules you need and describe your data. FUSE manages storage, validates records, recovers data after a failure when possible, and reports errors to your application.
 
-В основе FUSE лежат **FlashDB** для хранения данных и **FAL** для работы с разными устройствами памяти. Модули можно использовать по отдельности или вместе, с операционной системой или без неё.
+FUSE uses **FlashDB** to store data and **FAL** to access different memory devices. You can use the modules individually or together, with or without an operating system.
 
-## 2. Структура проекта
+## 2. Project structure
 
-- [src/core](src/core) — общая часть библиотеки, работа с памятью и разделами.
-- [src](src) — исходники и заголовочные файлы каждого модуля в отдельных папках.
-- [libs](libs) — FlashDB и FAL с доработками для FUSE.
-- [examples](examples) — примеры модулей и [общий порт для платы](examples/fuse_port).
-- [tests](tests) — проверки на ПК с имитацией памяти, ошибок и перезапусков.
+- [src/core](src/core) — shared code for accessing memory devices and managing partitions.
+- [src](src) — source files and headers for each module, grouped by module.
+- [libs](libs) — FlashDB and FAL with modifications for FUSE.
+- [examples](examples) — module examples and the [board port](examples/fuse_port) they share.
+- [tests](tests) — tests that run on a PC and simulate memory devices, failures, and restarts.
 
-## 3. Модули и примеры
+## 3. Modules and examples
 
-В каждом примере откройте `main.c`. Там показано, как запустить модуль и работать с данными. Рядом лежат таблицы и настройки приложения.
+Start with `main.c` in each example to see how to initialize the module and work with its data. The same folder contains the application's tables and configuration.
 
-Примеры также показывают, как перенести FUSE на свою плату. В [карте памяти](examples/fuse_port/fuse_fal_cfg.h) укажите устройства и разделы. В портах [SPI NOR](examples/fuse_port/fuse_fal_nor.c) и [I²C EEPROM](examples/fuse_port/fuse_fal_eeprom.c) показано, куда подключить функции чтения, записи и стирания из драйвера вашей платы.
+The examples also show how to port FUSE to your board. Define your devices and partitions in the [memory map](examples/fuse_port/fuse_fal_cfg.h). The [SPI NOR](examples/fuse_port/fuse_fal_nor.c) and [I²C EEPROM](examples/fuse_port/fuse_fal_eeprom.c) ports show where to call your board driver's read, write, and erase functions.
 
-### [Settings](examples/settings/main.c) — настройки устройства
+### [Settings](examples/settings/main.c) — device settings
 
-Опишите все настройки в одной таблице. Для каждой задайте тип, заводское значение и допустимый диапазон. Затем укажите потребителей — части прошивки, которым нужны эти настройки.
+Define all settings in one table. For each setting, specify its type, factory default, and valid range. Then register its consumers — the parts of your firmware that use that setting.
 
-Например, когда пользователь меняет яркость, FUSE проверяет значение, сохраняет его и обновляет локальную копию в драйвере дисплея. Драйвер может подписаться на изменения и сразу применить новую яркость.
+For example, when a user changes the screen brightness, FUSE checks the new value, saves it, and updates the display driver's local copy. The driver can subscribe to changes and apply the new brightness immediately.
 
-### [Collections](examples/collections/main.c) — наборы записей
+### [Collections](examples/collections/main.c) — fixed-size records
 
-Задайте размер одной записи и количество мест. Например, для списка из 32 карт доступа можно добавлять, читать, менять и удалять карты по одной. При удалении место освобождается, а номера остальных карт сохраняются.
+Choose the size of each record and the number of slots. For example, a collection might hold up to 32 access cards. You can add, read, update, or delete individual cards. Deleting a card frees its slot without changing the slot numbers of the other cards.
 
-### [Sensors](examples/sensors/main.c) — датчики
+### [Sensors](examples/sensors/main.c) — sensor configuration and readings
 
-Заранее выделите места для датчиков. Во время работы приложение может добавить датчик в свободное место, заменить его или удалить. Описание датчика, например тип и адрес, сохраняется после перезапуска. Текущее показание хранится в оперативной памяти и обновляется приложением при опросе.
+Reserve a set of sensor slots in advance. At runtime, your application can add a sensor to a free slot, replace it, or remove it. The sensor's configuration, including its type and address, survives a restart. The current reading lives in RAM, and your application updates it each time it polls the sensor.
 
-### [Signals](examples/signals/main.c) — текущие значения
+### [Signals](examples/signals/main.c) — live values
 
-Опишите в таблице, какие переменные можно читать и изменять. Например, модуль питания обновляет напряжение аккумулятора, а дисплей и модуль связи читают его через FUSE. Все операции проходят в оперативной памяти.
+Use a table to specify which variables the application can read or write. For example, the power module updates the battery voltage, and the display and communications modules read it through FUSE. All signal operations take place in RAM.
 
-### [Journals](examples/journals/main.c) — журналы и чёрный ящик
+### [Journals](examples/journals/main.c) — event logs and black box recording
 
-Создайте отдельный журнал для ошибок, событий или измерений и добавляйте записи по мере поступления. При заполнении можно остановить запись или продолжить по кругу, стирая самые старые данные. Историю можно читать по одной записи или частями в обоих направлениях.
+Create separate journals for errors, events, or measurements and append records as they arrive. When a journal fills up, it can stop accepting records or overwrite the oldest data. You can read the history in either direction, one record at a time or in batches.
 
-### [Custom](examples/custom/main.c) — собственная логика хранения
+### [Custom](examples/custom/main.c) — custom storage logic
 
-Этот пример показывает, как использовать общую часть FUSE для своих задач. Приложение сохраняет счётчик запусков по имени ключа и работает с отдельным участком памяти напрямую.
+This example shows how to use the FUSE core for your own storage needs. The application saves a boot counter under a key and accesses a separate region of memory directly.
 
-**Перед запуском Custom на плате проверьте адрес раздела `scratch`. Пример стирает его при каждом запуске.**
+**Check the address of the `scratch` partition before running Custom on your board. The example erases this partition every time it runs.**
 
-## 4. Что учитывать в прошивке
+## 4. Practical considerations
 
-**Расход памяти.** В сборке для Cortex-M4 со всеми модулями и девятью разделами FUSE вместе с FlashDB и FAL занял около **2 КиБ оперативной памяти** и **26 КиБ кода и констант**. Замер сделан с оптимизацией по размеру и отключёнными логами, до удаления неиспользуемых функций. Отдельно учитывайте стек, драйверы платы, таблицы и данные приложения. Например, под описания и показания 32 датчиков в примере заранее выделено ещё 768 байт, даже если все места пусты.
+**Memory usage.** In a Cortex-M4 build with all modules and nine partitions, FUSE, FlashDB, and FAL together used about **2 KiB of static RAM** and **26 KiB for code and constants**. We measured a build optimized for size with logging disabled, before the linker removed unused functions. Budget separately for the stack, board drivers, application tables, and data. For example, the Sensors example reserves an additional 768 bytes of RAM for 32 sensor configurations and readings, even when every slot is empty.
 
-**Вместимость хранилища.** Часть памяти занимают служебные данные. В примере чёрного ящика раздел на 512 КиБ вмещает 10 624 измерения по 8 байт. При 10 измерениях в секунду это около 18 минут истории. При следующем обороте место освобождается целыми секторами, по 83 записи за раз.
+**Storage capacity.** Metadata takes up some of the available space. In the black box example, a 512 KiB partition holds 10,624 readings of 8 bytes each. At 10 readings per second, that gives you about 18 minutes of history. Once the journal fills up, it frees space one sector at a time, erasing 83 old readings at once.
 
-**Скорость работы.** Чтение сигнала требует только доступа к оперативной памяти. Запись во флеш-память может занять заметно больше времени, особенно когда приходится стирать сектор. На своей плате измерьте время обычной записи, перехода на новый сектор и запуска с заполненной базой.
+**Performance.** Reading a signal only requires RAM access. Writing to flash can take considerably longer, especially when a sector needs to be erased. On your board, measure how long it takes to write a typical record, switch to a new sector, and start up with a full database.
 
-**Блокировки и критические секции.** Если с FUSE работают несколько задач, используйте отдельную блокировку для каждого модуля и общую для доступа к памяти. Для короткого копирования сигнала можно использовать критическую секцию. Не отключайте прерывания на время записи или стирания флеш-памяти. Данные из обработчика прерывания лучше передать через очередь задаче, которая сохранит их позже.
+**Locks and critical sections.** If multiple tasks use FUSE, use a separate lock for each module and a shared lock for storage access. A short critical section can protect a signal while you copy it. Keep interrupts enabled during flash writes and erases. If an interrupt handler produces data that needs to be saved, queue it for a task to write later.
